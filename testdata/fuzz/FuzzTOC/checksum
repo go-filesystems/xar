@@ -1,0 +1,3 @@
+go test fuzz v1
+string("<xar><toc><file id=\"1\"><data><length>7</length><offset>0</offset><size>7</size><encoding style=\"application/octet-stream\"/><archived-checksum style=\"sha1\">00</archived-checksum><extracted-checksum style=\"md5\">00</extracted-checksum></data><mode>0644</mode><type>file</type><name>a</name></file></toc></xar>")
+[]byte("payload")

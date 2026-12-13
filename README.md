@@ -181,11 +181,17 @@ and measure `TotalAlloc`; `FuzzOpenReader` and `FuzzTOC` cover the parsers.
 
 ## What this package does not do
 
-The header's `ChecksumAlgorithm`, the table of contents' own `<checksum>`, and
-each member's `<extracted-checksum>`/`<archived-checksum>` are parsed past, not
-verified. **Nothing here authenticates an archive**; a `.pkg` signature in
-particular is not checked, and a caller that needs provenance must establish it
-by other means.
+The header's `ChecksumAlgorithm` and the table of contents' own `<checksum>` are
+parsed past, not verified. Each member's `<archived-checksum>` and
+`<extracted-checksum>` (sha1, sha256, sha512, md5) ARE verified by `ReadFile`,
+which fails with `ErrChecksum` (wrapping `ErrCorrupt`) on a mismatch and refuses
+a digest style it cannot compute; `OpenFile` streams and does not verify. A
+digest stored in the archive guards against accident only: **nothing here
+authenticates an archive**; a `.pkg` signature in particular is not checked, and
+a caller that needs provenance must establish it by other means.
+
+Hard links (`<type link="ID">hardlink</type>`) are resolved to the data of the
+member they name, so every name of a set reads the same bytes.
 
 LZMA members (`application/x-lzma`) are refused with `ErrUnsupportedEncoding`.
 The refusal is per member and is raised when the data is read, so an archive

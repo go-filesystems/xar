@@ -68,10 +68,16 @@
 // # What this package does not do
 //
 // The header's ChecksumAlgorithm and the TOC's own <checksum> element are
-// parsed past, not verified, and neither are the per-member
-// <extracted-checksum>/<archived-checksum> digests. Nothing here authenticates
-// an archive; a `.pkg` signature in particular is not checked, and a caller
+// parsed past, not verified. The per-member
+// <archived-checksum>/<extracted-checksum> digests (sha1, sha256, sha512, md5)
+// ARE verified by ReadFile, which fails with ErrChecksum on a mismatch and
+// refuses a digest style it cannot compute; OpenFile streams and does not
+// verify. A digest stored inside the archive proves integrity against
+// accident, not authenticity: a `.pkg` signature is not checked, and a caller
 // that needs provenance must establish it by other means.
+//
+// Hard links (<type link="ID">hardlink</type>) are resolved to the data of the
+// member they name, so every name of a set reads the same bytes.
 //
 // LZMA-encoded members ("application/x-lzma") are recognised and refused with
 // ErrUnsupportedEncoding rather than decoded. The refusal is per member and
