@@ -134,7 +134,8 @@ func TestChecksumCompressedMember(t *testing.T) {
 func TestHardLinkResolved(t *testing.T) {
 	toc := `<xar><toc>` +
 		`<file id="1"><data><length>5</length><offset>0</offset><size>5</size><encoding style="application/octet-stream"/></data>` +
-		`<type link="original">file</type><name>a</name></file>` +
+		`<type link="original">hardlink</type><name>a</name></file>` +
+		`<file id="3"><type>hardlink</type><name>c</name></file>` +
 		`<file id="2"><type link="1">hardlink</type><name>b</name></file>` +
 		`</toc></xar>`
 	f, err := (&crafted{toc: toc, heap: []byte("hello")}).open()
@@ -147,6 +148,11 @@ func TestHardLinkResolved(t *testing.T) {
 			t.Errorf("ReadFile(%s) = %q, %v", p, got, err)
 		}
 	}
+	// A member with no link attribute is skipped by the reference xar; it is
+	// not a file here and does not stop the archive from opening.
+	if got, err := f.ReadFile("/c"); err == nil {
+		t.Errorf("ReadFile(/c) = %q, want an error", got)
+	}
 	st := statOf(t, f, "/b")
 	if st.Size() != 5 {
 		t.Errorf("hard link size = %d, want 5", st.Size())
@@ -158,7 +164,6 @@ func TestHardLinkRefusals(t *testing.T) {
 	for name, link := range map[string]string{
 		"missing target": `<file id="2"><type link="9">hardlink</type><name>b</name></file>`,
 		"bad id":         `<file id="2"><type link="x">hardlink</type><name>b</name></file>`,
-		"no id":          `<file id="2"><type>hardlink</type><name>b</name></file>`,
 		"link to link": `<file id="2"><type link="3">hardlink</type><name>b</name></file>` +
 			`<file id="3"><type link="2">hardlink</type><name>c</name></file>`,
 	} {

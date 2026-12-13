@@ -44,9 +44,10 @@ func declaresNothing(style string) bool {
 }
 
 // verifyDigest compares the digest of r with the one an archive declared. An
-// archive that declares nothing is accepted; one that declares a digest this
-// package cannot compute is refused, because accepting it would make the check
-// something an archive can switch off.
+// archive that declares nothing (no style, or "none") is accepted: the digests
+// are not authenticated, so whoever can edit the archive can drop them anyway.
+// One that declares a digest this package cannot compute is refused rather than
+// silently skipped.
 func verifyDigest(path, what string, c xmlChecksum, r io.Reader) error {
 	if declaresNothing(c.Style) {
 		return nil

@@ -1,3 +1,3 @@
 go test fuzz v1
-string("<xar><toc><file id=\"1\"><data><length>5</length><offset>0</offset><size>5</size><encoding style=\"application/octet-stream\"/></data><type link=\"original\">file</type><name>a</name></file><file id=\"2\"><type link=\"1\">hardlink</type><name>b</name></file></toc></xar>")
+string("<xar><toc><file id=\"1\"><data><length>5</length><offset>0</offset><size>5</size><encoding style=\"application/octet-stream\"/></data><type link=\"original\">hardlink</type><name>a</name></file><file id=\"2\"><type link=\"1\">hardlink</type><name>b</name></file></toc></xar>")
 []byte("hello")

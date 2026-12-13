@@ -107,7 +107,7 @@ func (t xmlType) String() string { return t.Value }
 
 // xmlType is <type>: its text names the kind, and for a hard link the link
 // attribute holds the id of the member whose data it shares ("original" on the
-// first of a set, which is an ordinary file).
+// first of a set, whose text is "hardlink" too but which carries the data).
 type xmlType struct {
 	Value string `xml:",chardata"`
 	Link  string `xml:"link,attr"`
@@ -306,11 +306,22 @@ func addChildren(parent *entry, files []xmlFile, index map[string]*entry, lim *t
 			link: f.Link,
 		}
 		if t := strings.TrimSpace(f.Type.Value); t == typeHardlink {
-			id, err := strconv.ParseUint(strings.TrimSpace(f.Type.Link), 10, 64)
-			if err != nil {
-				return fmt.Errorf("%w: %q is a hard link with link %q", ErrCorrupt, e.path, f.Type.Link)
+			// The reference xar writes the first member of a set as
+			// <type link="original">hardlink</type>, which carries the data and
+			// is an ordinary file; the others name that member's id. A member
+			// with no link attribute is skipped by the reference and is left
+			// as an unreadable "other" here.
+			switch l := strings.TrimSpace(f.Type.Link); l {
+			case "":
+			case "original":
+				e.kind = kindFile
+			default:
+				id, err := strconv.ParseUint(l, 10, 64)
+				if err != nil {
+					return fmt.Errorf("%w: %q is a hard link with link %q", ErrCorrupt, e.path, f.Type.Link)
+				}
+				e.kind, e.hard, e.hardOf = kindFile, true, id
 			}
-			e.kind, e.hard, e.hardOf = kindFile, true, id
 		}
 		perm, err := parseMode(f.Mode)
 		if err != nil {
