@@ -161,7 +161,7 @@ func TestPathLengthBoundIsExact(t *testing.T) {
 func TestPathBytesBudget(t *testing.T) {
 	files := make([]xmlFile, 4)
 	for i := range files {
-		files[i] = xmlFile{Name: fmt.Sprintf("f%d", i), Type: "file"}
+		files[i] = xmlFile{Name: fmt.Sprintf("f%d", i), Type: xmlType{Value: "file"}}
 	}
 	root := &entry{path: "/", kind: kindDir}
 	// Each path is "/f0" = 3 bytes: a budget of 12 holds four, 11 does not.

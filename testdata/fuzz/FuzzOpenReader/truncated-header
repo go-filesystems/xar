@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("xar!\x00\x1c\x00\x01\x00\x00\x00\x00")

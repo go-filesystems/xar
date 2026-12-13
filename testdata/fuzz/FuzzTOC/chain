@@ -1,0 +1,3 @@
+go test fuzz v1
+string("<xar><toc><file id=\"9\"><name>fffffffffffffffffffffffffffffffffffffffffffffffff</name><type>file</type></file></toc></xar>")
+[]byte("")

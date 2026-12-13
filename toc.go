@@ -22,6 +22,7 @@ const (
 	typeFile      = "file"
 	typeDirectory = "directory"
 	typeSymlink   = "symlink"
+	typeHardlink  = "hardlink"
 )
 
 // kind is what an entry is.
@@ -69,7 +70,7 @@ type xmlTOC struct {
 type xmlFile struct {
 	ID   uint64   `xml:"id,attr"`
 	Name string   `xml:"name"`
-	Type string   `xml:"type"`
+	Type xmlType  `xml:"type"`
 	Mode string   `xml:"mode"`
 	Link string   `xml:"link"`
 	Data *xmlData `xml:"data"`
@@ -88,6 +89,28 @@ type xmlData struct {
 	// are equal; for a compressed one Size is the larger.
 	Size     int64       `xml:"size"`
 	Encoding xmlEncoding `xml:"encoding"`
+	// Archived is the digest of the member as it sits in the heap, Extracted the
+	// digest of the decoded bytes.
+	Archived  xmlChecksum `xml:"archived-checksum"`
+	Extracted xmlChecksum `xml:"extracted-checksum"`
+}
+
+// xmlChecksum is <archived-checksum style="sha1">hex</archived-checksum>.
+type xmlChecksum struct {
+	Style string `xml:"style,attr"`
+	Hex   string `xml:",chardata"`
+}
+
+// String is the type's text, so the refusal messages that name it read as they
+// did when <type> was a plain string.
+func (t xmlType) String() string { return t.Value }
+
+// xmlType is <type>: its text names the kind, and for a hard link the link
+// attribute holds the id of the member whose data it shares ("original" on the
+// first of a set, whose text is "hardlink" too but which carries the data).
+type xmlType struct {
+	Value string `xml:",chardata"`
+	Link  string `xml:"link,attr"`
 }
 
 type xmlEncoding struct {
@@ -109,6 +132,12 @@ type entry struct {
 	// offset is relative to the heap start; length is the encoded extent in
 	// the heap; size is the decoded length.
 	offset, length, size int64
+	// archived and extracted are the digests the archive declares, if any.
+	archived, extracted xmlChecksum
+
+	// hardOf is the id a hard link points at; hard is set for such an entry.
+	hard   bool
+	hardOf uint64
 
 	children []*entry
 }
@@ -198,7 +227,47 @@ func buildTree(arc *xmlArchive, heap, size int64) (*entry, map[string]*entry, er
 	if err := addChildren(root, arc.TOC.Files, index, &treeLimits{heap: heap, size: size, maxPathBytes: maxPathBytes}); err != nil {
 		return nil, nil, err
 	}
+	if err := resolveHardLinks(index); err != nil {
+		return nil, nil, err
+	}
 	return root, index, nil
+}
+
+// resolveHardLinks gives every hard link the data of the member it names. A
+// reader that left them alone would see every name but the first of a set as an
+// empty file. The target must be an ordinary file and not itself a link, which
+// also makes a cycle unrepresentable. Ids are the archive's own and may repeat;
+// the first member in path order wins, so the answer does not depend on map
+// iteration order.
+func resolveHardLinks(index map[string]*entry) error {
+	byID := make(map[uint64]entry)
+	var links []*entry
+	paths := make([]string, 0, len(index))
+	for p := range index {
+		paths = append(paths, p)
+	}
+	sort.Strings(paths)
+	for _, p := range paths {
+		e := index[p]
+		switch {
+		case e.hard:
+			links = append(links, e)
+		case e.kind == kindFile:
+			if _, ok := byID[e.id]; !ok {
+				byID[e.id] = *e
+			}
+		}
+	}
+	for _, l := range links {
+		o, ok := byID[l.hardOf]
+		if !ok {
+			return fmt.Errorf("%w: %q is a hard link to id %d, which is not a file of the archive",
+				ErrCorrupt, l.path, l.hardOf)
+		}
+		l.style, l.offset, l.length, l.size = o.style, o.offset, o.length, o.size
+		l.archived, l.extracted = o.archived, o.extracted
+	}
+	return nil
 }
 
 // addChildren converts one level of <file> elements into children of parent,
@@ -233,8 +302,26 @@ func addChildren(parent *entry, files []xmlFile, index map[string]*entry, lim *t
 			name: f.Name,
 			path: path.Join(parent.path, f.Name),
 			id:   f.ID,
-			kind: kindOf(f.Type),
+			kind: kindOf(f.Type.Value),
 			link: f.Link,
+		}
+		if t := strings.TrimSpace(f.Type.Value); t == typeHardlink {
+			// The reference xar writes the first member of a set as
+			// <type link="original">hardlink</type>, which carries the data and
+			// is an ordinary file; the others name that member's id. A member
+			// with no link attribute is skipped by the reference and is left
+			// as an unreadable "other" here.
+			switch l := strings.TrimSpace(f.Type.Link); l {
+			case "":
+			case "original":
+				e.kind = kindFile
+			default:
+				id, err := strconv.ParseUint(l, 10, 64)
+				if err != nil {
+					return fmt.Errorf("%w: %q is a hard link with link %q", ErrCorrupt, e.path, f.Type.Link)
+				}
+				e.kind, e.hard, e.hardOf = kindFile, true, id
+			}
 		}
 		perm, err := parseMode(f.Mode)
 		if err != nil {
@@ -248,6 +335,7 @@ func addChildren(parent *entry, files []xmlFile, index map[string]*entry, lim *t
 		if f.Data != nil {
 			e.style = f.Data.Encoding.Style
 			e.offset, e.length, e.size = f.Data.Offset, f.Data.Length, f.Data.Size
+			e.archived, e.extracted = f.Data.Archived, f.Data.Extracted
 			if err := checkExtent(e, heap, size); err != nil {
 				return err
 			}

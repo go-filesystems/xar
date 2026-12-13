@@ -38,6 +38,12 @@ var (
 	// member whose data stops before its declared size.
 	ErrCorrupt = errors.New("xar: corrupt archive")
 
+	// ErrChecksum is returned by ReadFile when a member's bytes do not match the
+	// <archived-checksum> or <extracted-checksum> its table of contents declares.
+	// It wraps ErrCorrupt. The checksum of the table of contents itself and the
+	// archive's signature are not verified.
+	ErrChecksum = fmt.Errorf("%w: checksum mismatch", ErrCorrupt)
+
 	// ErrTooLarge is returned when an archive asks for more than a limit allows:
 	// more entries than Options.MaxEntries, a path longer than 4096 bytes or
 	// paths that together exceed 256 MiB, or a ReadFile of a member larger than

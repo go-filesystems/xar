@@ -191,7 +191,24 @@ func (f *FS) ReadLink(p string) (string, error) {
 // refused with ErrTooLarge before anything is read: compression amplifies, and
 // a 526 KiB zlib member can decode to 512 MiB. OpenFile streams in constant
 // memory and has no such limit.
+//
+// ReadFile verifies the member's <archived-checksum> and <extracted-checksum>
+// when the table of contents declares them (sha1, sha256, sha512 or md5) and
+// fails with ErrChecksum on a mismatch. OpenFile streams and does not verify.
 func (f *FS) ReadFile(p string) ([]byte, error) {
+	buf, err := f.readFile(p)
+	if err != nil {
+		return nil, err
+	}
+	// lookup cannot fail here: readFile just resolved p.
+	e, _ := f.lookup(p)
+	if err := f.verifyMember(e, buf); err != nil {
+		return nil, err
+	}
+	return buf, nil
+}
+
+func (f *FS) readFile(p string) ([]byte, error) {
 	h, err := f.OpenFile(p)
 	if err != nil {
 		return nil, err
